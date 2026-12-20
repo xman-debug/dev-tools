@@ -1,5 +1,7 @@
 # dev-tools
 
+> Developer infrastructure tools: verification records, file peeking, asset embedding, and reusable web parts. AI-assisted development.
+
 単一 HTML 制作とローカル開発の検証を助ける、小さな自作ツール集です。
 Python ツールは標準ライブラリのみで動作します（Python 3.10 以降、POSIX 環境想定）。
 
