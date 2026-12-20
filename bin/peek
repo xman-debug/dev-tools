@@ -1,0 +1,5 @@
+#!/bin/sh
+# Resolve through symlinks so the tool can be linked onto PATH.
+self=$(readlink -f "$0" 2>/dev/null || echo "$0")
+dir=$(CDPATH= cd -- "$(dirname -- "$self")" && pwd)
+exec python3 -B "$dir/../peek/peek.py" "$@"

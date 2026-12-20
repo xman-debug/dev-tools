@@ -1,0 +1,49 @@
+#!/usr/bin/env python3
+import sys,os,shutil,base64,subprocess,pathlib,re
+
+
+def error(message):
+    print(f"embed-img: {message}", file=sys.stderr)
+    sys.exit(2)
+
+
+if len(sys.argv)<3:
+    error("usage: embed-img FILE.html IMG...")
+
+try:
+    html=pathlib.Path(sys.argv[1]); s=html.read_text()
+    # Check all inputs before conversion. A different directory may mean a different image.
+    names={pathlib.Path(p).name for p in sys.argv[2:]}
+    attributes=r"""\s[^\s"'<>/=]+\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+?)(?=\s|/?>))"""
+    unsupported={}
+    for match in re.finditer(attributes,s):
+        value=match[1] or match[2] or match[3]
+        if not value or value in names:
+            continue
+        path=re.split(r'[?#]',value.strip(),1)[0]
+        if path.replace('\\','/').rsplit('/',1)[-1] in names:
+            unsupported[value]=None
+    if unsupported:
+        error("unsupported references (use bare filenames): "+", ".join(map(repr,unsupported)))
+
+    for p in sys.argv[2:]:
+        f=pathlib.Path(p)
+        if not f.is_file():
+            error(f"file not found: {f}")
+        magick=os.environ.get('MAGICK_BIN') or shutil.which('magick') or shutil.which('convert')
+        if not magick:
+            error('ImageMagick (magick/convert) not found; set MAGICK_BIN')
+        out=subprocess.run([magick,str(f),'-quality','85','webp:-'],capture_output=True)
+        if out.returncode or not out.stdout:
+            error(f"WebP conversion failed: {f}")
+        uri="data:image/webp;base64,"+base64.b64encode(out.stdout).decode()
+        name=re.escape(f.name)
+        token=re.escape('{{'+f.stem+'}}')
+        # Preserve the attribute prefix and matching quotes. Tokens need neither.
+        pattern=rf"""(\s[^\s"'<>/=]+\s*=\s*)(?:(["']){name}\2|{name}(?=\s|/?>))|{token}"""
+        s,count=re.subn(pattern,rf'\1\2{uri}\2',s)
+        if not count:
+            error(f"no reference to {f.name} in {html}")
+    html.write_text(s); print(html,html.stat().st_size)
+except (OSError, UnicodeError) as exc:
+    error(exc)

@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>池の観察</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; color: #173938; background: #f2f3e7; font: 1rem/1.6 system-ui, sans-serif; }
+    main { max-width: 32rem; margin-inline: auto; padding: 1.5rem; }
+    canvas { display: block; width: 100%; aspect-ratio: 360 / 200; border-radius: 0.75rem; background: #16484d; touch-action: none; }
+    button { min-height: 44px; padding: 0.5rem 1rem; border: 0; border-radius: 0.5rem; color: white; background: #205952; font: inherit; }
+    button:focus-visible { outline: 3px solid #104d8a; outline-offset: 3px; }
+    dialog { width: min(24rem, calc(100% - 2rem)); padding: 1.5rem; border: 0; border-radius: 0.75rem; color: inherit; background: #fefff8; }
+    dialog h2 { margin-top: 0; }
+    dialog::backdrop { background: rgb(12 36 40 / 65%); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>池の観察</h1>
+    <p>図のオタマジャクシをタップすると、観察札が開きます。</p>
+    <canvas id="pond" role="img" aria-label="オタマジャクシの図"></canvas>
+    <p><button type="button" id="observe" aria-haspopup="dialog">オタマジャクシを観察</button></p>
+  </main>
+  <dialog id="detail" aria-labelledby="detail-title">
+    <h2 id="detail-title">オタマジャクシ</h2>
+    <p>尾を左右に振って水の中を進みます。</p>
+    <button type="button" data-modal-close autofocus>閉じる</button>
+  </dialog>
+  <script src="./web-parts.js"></script>
+  <script>
+    const canvas = document.getElementById('pond');
+    const observe = document.getElementById('observe');
+    const dialog = document.getElementById('detail');
+    const closeButton = dialog.querySelector('[data-modal-close]');
+    const parts = window.WebParts;
+    const scene = parts.createCanvas(canvas);
+    const modal = parts.createModal(dialog);
+    const view = { width: 360, height: 200 };
+
+    // One Path2D defines both the visible silhouette and the hit area.
+    const tadpole = new Path2D('M 145 88 C 190 65 216 122 264 100 L 278 95 L 278 101 ' +
+      'C 217 139 185 86 145 109 Z');
+    tadpole.moveTo(171, 99);
+    tadpole.ellipse(120, 99, 51, 37, 0, 0, Math.PI * 2);
+
+    function draw() {
+      const { width, height } = scene.resize();
+      const { ctx } = scene;
+      ctx.clearRect(0, 0, width, height);
+      ctx.save();
+      ctx.scale(width / view.width, height / view.height);
+      ctx.fillStyle = '#bedc93';
+      ctx.fill(tadpole);
+      ctx.fillStyle = '#16484d';
+      ctx.beginPath();
+      ctx.arc(99, 91, 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function hit(event) {
+      const rect = canvas.getBoundingClientRect();
+      const x = (event.clientX - rect.left) * view.width / rect.width;
+      const y = (event.clientY - rect.top) * view.height / rect.height;
+      scene.ctx.save();
+      scene.ctx.resetTransform();
+      const inside = scene.ctx.isPointInPath(tadpole, x, y);
+      scene.ctx.restore();
+      return inside;
+    }
+
+    function openDetail() {
+      modal.open();
+      closeButton.focus();
+    }
+
+    // Open on click once the matching pointer sequence has qualified as a tap.
+    let startedOnShape = false;
+    let tappedShape = false;
+    canvas.addEventListener('pointerdown', event => {
+      if (!event.isPrimary) return;
+      startedOnShape = event.button === 0 && hit(event);
+      tappedShape = false;
+    });
+    parts.onTap(canvas, event => {
+      if (event.isPrimary) tappedShape = startedOnShape && hit(event);
+    });
+    canvas.addEventListener('click', () => {
+      if (!tappedShape) return;
+      tappedShape = false;
+      openDetail();
+    });
+    observe.addEventListener('click', openDetail);
+    dialog.addEventListener('close', () => observe.focus());
+
+    draw();
+    new ResizeObserver(draw).observe(canvas);
+    canvas.dataset.ready = 'true';
+  </script>
+</body>
+</html>
